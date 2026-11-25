@@ -1,0 +1,13 @@
+cargo-audit v0.21.2:
+    cargo-audit
+cargo-edit v8.0.0:
+    cargo-add
+    cargo-rm
+    cargo-set-version
+    cargo-upgrade
+cargo-nextest v0.9.100:
+    cargo-nextest
+sccache v0.10.0:
+    sccache
+xwin v0.10.0:
+    xwin

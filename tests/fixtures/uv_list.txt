@@ -1,0 +1,11 @@
+black v25.1.0
+- black
+httpie v3.2.4
+- http
+- https
+pytest v8.3.4
+- pytest
+ruff v0.14.0
+- ruff
+yt-dlp v2026.10.26
+- yt-dlp
