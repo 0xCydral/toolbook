@@ -1,12 +1,22 @@
 # toolbook
 
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/assets/banner-mobile-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/assets/banner-mobile.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <img src="docs/assets/banner.svg" alt="toolbook banner with a version board comparing installed and upstream release states" width="1600" style="width:100%;max-width:1600px;height:auto">
+</picture></p>
+
 Track installed command-line tools and compare their versions with upstream releases.
 
-<p align="center">
-  <a href="docs/assets/demo.gif"><img src="docs/assets/demo.gif" alt="Animated recording of real toolbook status output captured on 2026-11-25: a board of cargo, gh, git, npm and uv with their installed and upstream versions, then a filter to the two outdated rows, npm and uv" width="860"></a>
-</p>
+<p align="center"><a href="docs/assets/demo.gif"><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-poster.png">
+  <img src="docs/assets/demo.gif" alt="Animated recording of real toolbook status output captured on 2026-11-25: a board of cargo, gh, git, npm and uv with their installed and upstream versions, then a filter to the two outdated rows, npm and uv" width="1040">
+</picture></a></p>
 
 The animation replays real output recorded on 2026-11-25 from `target/release/toolbook status` and `target/release/toolbook status --outdated`. Live results can change. The GIF is rendered from the recorded transcript in `scripts/demo_transcript.json` with `python3 scripts/render_demo.py`; it runs no toolbook code.
+
+**Outcome:** npm and uv were outdated among five checked tools. [Open the full-size demo](docs/assets/demo.gif). [Read the text equivalent](#text-equivalent). [See known limits](#known-limits).
 
 <details>
   <summary>Text equivalent</summary>

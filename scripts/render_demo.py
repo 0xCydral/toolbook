@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageSequence
 ROOT = Path(__file__).resolve().parent.parent
 TRANSCRIPT = ROOT / "scripts" / "demo_transcript.json"
 GIF = ROOT / "docs" / "assets" / "demo.gif"
+POSTER = ROOT / "docs" / "assets" / "demo-poster.png"
 README = ROOT / "README.md"
 
 WIDTH, HEIGHT = 1040, 620
@@ -220,10 +221,26 @@ def render_bytes(t):
     return buf.getvalue(), sum(ms for _, ms in frames)
 
 
+def write_poster():
+    with Image.open(GIF) as gif:
+        gif.seek(gif.n_frames - 1)
+        gif.convert("RGB").save(POSTER, optimize=True)
+
+
+def check_poster(expected):
+    if not POSTER.exists():
+        fail("docs/assets/demo-poster.png is missing; run without --check first")
+    with Image.open(POSTER) as poster:
+        if poster.convert("RGB").tobytes() != expected:
+            fail("demo-poster.png differs from the GIF's final frame")
+
+
 def check_readme(t):
     text = README.read_text(encoding="utf-8")
     if 'src="docs/assets/demo.gif"' not in text or 'href="docs/assets/demo.gif"' not in text:
         fail("README does not link docs/assets/demo.gif")
+    if 'srcset="docs/assets/demo-poster.png"' not in text:
+        fail("README does not provide the reduced-motion poster")
     if "<details>" not in text or "Text equivalent" not in text:
         fail("README lacks the Text equivalent block")
     for cap in (t, t["outdated_capture"]):
@@ -264,6 +281,7 @@ def check():
         fail(f"final hold is {durations[-1]} ms")
     if shots[0] == shots[-1]:
         fail("first and last frame are identical")
+    check_poster(shots[-1])
     check_readme(t)
     print(f"{len(shots)} frames, {WIDTH}x{HEIGHT}, {total} ms, final hold {durations[-1]} ms, "
           f"{len(data)} bytes, byte-identical rebuild")
@@ -280,6 +298,7 @@ def main():
     data, total = render_bytes(load_transcript())
     GIF.parent.mkdir(parents=True, exist_ok=True)
     GIF.write_bytes(data)
+    write_poster()
     print(f"wrote {GIF.relative_to(ROOT)}: {len(data)} bytes, {total} ms")
 
 
