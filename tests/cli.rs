@@ -262,3 +262,104 @@ check = "false"
     assert_eq!(row["check"], "fail");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn dry_run_prints_the_command_and_runs_nothing() {
+    let dir = scratch("dry");
+    let marker = dir.join("update-ran");
+    write_manifest(
+        &dir,
+        &format!(
+            r#"
+[[tool]]
+name = "demo"
+kind = "custom"
+repo = ""
+installed = "echo 1.0.0"
+update = "touch '{0}'"
+
+[[tool]]
+name = "frozen"
+kind = "custom"
+repo = ""
+update = "touch '{0}'"
+hold = "release freeze"
+
+[[tool]]
+name = "bare"
+kind = "custom"
+repo = ""
+"#,
+            marker.display()
+        ),
+    );
+
+    let out = run(&dir, &["update", "demo", "--dry-run"]);
+    assert_eq!(out.status.code(), Some(0), "{}", stdout(&out));
+    assert_eq!(stdout(&out), format!("$ touch '{}'\n", marker.display()));
+    let out = run(&dir, &["update", "--dry-run", "demo"]);
+    assert_eq!(out.status.code(), Some(0), "flag order must not matter");
+
+    let held = run(&dir, &["update", "frozen", "--dry-run"]);
+    assert_eq!(held.status.code(), Some(3));
+    assert!(
+        stdout(&held).contains("release freeze"),
+        "{}",
+        stdout(&held)
+    );
+
+    let bare = run(&dir, &["update", "bare", "--dry-run"]);
+    assert_eq!(bare.status.code(), Some(1));
+
+    assert!(!marker.exists(), "a dry run must not run the command");
+    assert!(
+        !dir.join("updates.jsonl").exists(),
+        "a dry run must not append an update record"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn update_rejects_an_unknown_flag() {
+    let dir = scratch("flag");
+    write_manifest(&dir, "");
+    let out = run(&dir, &["update", "demo", "--force"]);
+    assert_eq!(out.status.code(), Some(2));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn piped_status_has_no_escape_bytes() {
+    let dir = scratch("plain");
+    write_manifest(
+        &dir,
+        r#"
+[[tool]]
+name = "old"
+kind = "custom"
+repo = "example/old"
+installed = "echo 1.0.0"
+latest = "echo 2.0.0"
+"#,
+    );
+    let out = run(&dir, &["status"]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!out.stdout.contains(&0x1b), "{}", stdout(&out));
+    assert_eq!(
+        stdout(&out),
+        "name  kind    installed  latest  repo         state\n\
+         old   custom  1.0.0      2.0.0   example/old  outdated\n"
+    );
+    assert!(out.stderr.is_empty(), "no progress when stderr is piped");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn tui_needs_a_terminal() {
+    let dir = scratch("tui");
+    write_manifest(&dir, "");
+    let out = run(&dir, &["tui"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("interactive terminal"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

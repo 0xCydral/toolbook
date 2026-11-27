@@ -11,32 +11,10 @@ Track installed command-line tools and compare their versions with upstream rele
 
 <p align="center"><a href="docs/assets/demo.gif"><picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-poster.png">
-  <img src="docs/assets/demo.gif" alt="Animated recording of real toolbook status output captured on 2026-11-25: a board of cargo, gh, git, npm and uv with their installed and upstream versions, then a filter to the two outdated rows, npm and uv" width="1040">
+  <img src="docs/assets/demo.gif" alt="Recording of toolbook: a coloured status table for six tools, then the interactive view filling in live, a detail pane for jq, an outdated-only filter, an update prompt for npm that is declined, and a held tool refusing with its reason" width="1040">
 </picture></a></p>
 
-The animation replays real output recorded on 2026-11-25 from `target/release/toolbook status` and `target/release/toolbook status --outdated`. Live results can change. The GIF is rendered from the recorded transcript in `scripts/demo_transcript.json` with `python3 scripts/render_demo.py`; it runs no toolbook code.
-
-**Outcome:** npm and uv were outdated among five checked tools. [Open the full-size demo](docs/assets/demo.gif). [Read the text equivalent](#text-equivalent). [See known limits](#known-limits).
-
-<details>
-  <summary>Text equivalent</summary>
-
-```text
-$ target/release/toolbook status
-name   kind            installed  latest   repo             state
-cargo  cargo           -          0.101.0  rust-lang/cargo  unknown
-gh     github-release  2.105.0    2.105.0  cli/cli          current
-git    git             -          -        git/git          unknown
-npm    npm             11.19.1    12.2.3   npm/cli          outdated
-uv     github-release  0.13.9     0.13.10  astral-sh/uv     outdated
-
-$ target/release/toolbook status --outdated
-name  kind            installed  latest   repo          state
-npm   npm             11.19.1    12.2.3   npm/cli       outdated
-uv    github-release  0.13.9     0.13.10  astral-sh/uv  outdated
-```
-
-</details>
+A [vhs](https://github.com/charmbracelet/vhs) recording of a live run, made with `vhs docs/demo.tape`. Live results change with upstream releases.
 
 **Status: alpha.** The manifest format and command output may change.
 
@@ -50,7 +28,7 @@ uv    github-release  0.13.9     0.13.10  astral-sh/uv  outdated
 
 ## Requirements
 
-- Rust 1.85 or newer to build from source. Edition 2024 is enabled.
+- Rust 1.88 or newer to build from source. Edition 2024 is enabled.
 - A Unix-like system with `sh` for manifest commands and the install script.
 - Each package manager or tool you want to track.
 - Network access for registry and GitHub release lookups.
@@ -90,14 +68,24 @@ toolbook status --outdated
 # Produce machine-readable output.
 toolbook status --json
 
+# Open the live view: rows fill in as each lookup finishes.
+toolbook tui
+
 # List global packages that have no manifest entry.
 toolbook discover
 
 # Update one tool, then run its optional check.
 toolbook update npm
+
+# Print the command an update would run, without running it.
+toolbook update npm --dry-run
 ```
 
-`status` exits successfully when lookups fail. Failed lookups appear as `unknown`. `update` exits `0` on success, `1` on an update or check failure, `2` on invalid input, and `3` when the tool is held.
+On a terminal, `status` prints a coloured table with a summary line and shows progress on stderr while it works. Piped output and `--json` keep the plain format, and `NO_COLOR` turns colour off.
+
+In `tui`, `j`/`k` or the arrow keys move, `Enter` opens a detail pane, `o` shows only outdated tools, `u` asks `Update <name>? y/n` and streams the update into a log pane, `r` refreshes, and `q` or `Esc` quits. Held tools refuse to update and show their reason.
+
+`status` exits successfully when lookups fail. Failed lookups appear as `unknown`. `update` exits `0` on success, `1` on an update or check failure, `2` on invalid input, and `3` when the tool is held. `update --dry-run` uses the same codes without running anything.
 
 ## Manifest
 

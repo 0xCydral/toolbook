@@ -4,6 +4,8 @@ use crate::kinds;
 use crate::manifest::Tool;
 use crate::procmgr;
 use crate::versions;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 /// Every lookup command gets this long before it counts as `unknown`.
@@ -80,7 +82,7 @@ fn read_version(tool: &Tool, installed: bool) -> Read {
     }
 }
 
-fn row_for(tool: &Tool) -> Row {
+pub fn row_for(tool: &Tool) -> Row {
     let installed = read_version(tool, true);
     let latest = read_version(tool, false);
 
@@ -115,15 +117,51 @@ fn row_for(tool: &Tool) -> Row {
     }
 }
 
+/// Check every tool on its own thread and hand each row to `send` as soon as it resolves.
+/// `send` gets the tool's index in `tools`.
+pub fn spawn_each(tools: &[Tool], send: impl Fn(usize, Row) + Send + Sync + 'static) {
+    let send = Arc::new(send);
+    for (i, tool) in tools.iter().cloned().enumerate() {
+        let send = Arc::clone(&send);
+        std::thread::spawn(move || send(i, row_for(&tool)));
+    }
+}
+
+/// Like [`spawn_each`], delivering `(index, row)` on a channel that closes when every check is done.
+pub fn spawn(tools: &[Tool]) -> Receiver<(usize, Row)> {
+    let (tx, rx) = mpsc::channel();
+    spawn_each(tools, move |i, row| {
+        let _ = tx.send((i, row));
+    });
+    rx
+}
+
 pub fn collect(tools: &[Tool]) -> Vec<Row> {
-    let handles: Vec<_> = tools
-        .iter()
-        .cloned()
-        .map(|t| std::thread::spawn(move || row_for(&t)))
-        .collect();
-    let mut rows: Vec<Row> = handles.into_iter().filter_map(|h| h.join().ok()).collect();
+    let mut rows: Vec<Row> = spawn(tools).iter().map(|(_, row)| row).collect();
     rows.sort_by(|a, b| a.name.cmp(&b.name));
     rows
+}
+
+/// The one-line summary as `(text, state)` parts, e.g. `5 tools`, `2 outdated`, `1 held`.
+/// `state` names the row state a part counts, or is empty for the total.
+pub fn summary_parts<'a>(
+    total: usize,
+    states: impl Iterator<Item = &'a str>,
+) -> Vec<(String, &'static str)> {
+    let states: Vec<&str> = states.collect();
+    let count = |s: &str| states.iter().filter(|x| **x == s).count();
+    let noun = if total == 1 { "tool" } else { "tools" };
+    let mut parts = vec![(format!("{total} {noun}"), "")];
+    for state in ["outdated", "held", "unknown"] {
+        let n = count(state);
+        if n > 0 {
+            parts.push((format!("{n} {state}"), state));
+        }
+    }
+    if parts.len() == 1 && count("current") == total && total > 0 {
+        parts.push(("all current".to_string(), "current"));
+    }
+    parts
 }
 
 pub fn to_json(rows: &[Row]) -> String {

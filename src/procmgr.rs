@@ -3,8 +3,9 @@
 //! Commands come from the trusted manifest or from this crate's per-kind defaults;
 //! nothing read from a registry is ever put into a command line.
 
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 pub struct CmdOut {
@@ -45,6 +46,81 @@ impl CmdOut {
             .chars()
             .take(120)
             .collect()
+    }
+}
+
+/// Like [`run`], but hands every output line (stdout and stderr interleaved) to `on_line`
+/// as it arrives. The returned `CmdOut` carries the status and timeout only.
+pub fn run_lines(cmd: &str, timeout: Duration, on_line: &mut dyn FnMut(&str)) -> CmdOut {
+    let mut child = match Command::new("sh")
+        .arg("-c")
+        .arg(cmd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            on_line(&format!("spawn failed: {e}"));
+            return CmdOut {
+                status: None,
+                stdout: String::new(),
+                stderr: String::new(),
+                timed_out: false,
+            };
+        }
+    };
+
+    let (tx, rx) = mpsc::channel::<String>();
+    let pipes: [Box<dyn Read + Send>; 2] = [
+        Box::new(child.stdout.take().expect("stdout piped")),
+        Box::new(child.stderr.take().expect("stderr piped")),
+    ];
+    for pipe in pipes {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
+                if tx
+                    .send(String::from_utf8_lossy(&line).into_owned())
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+    }
+    drop(tx);
+
+    let started = Instant::now();
+    let mut timed_out = false;
+    let status = loop {
+        match rx.recv_timeout(Duration::from_millis(20)) {
+            Ok(line) => on_line(&line),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => std::thread::sleep(Duration::from_millis(20)),
+        }
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
+            Ok(None) if started.elapsed() >= timeout => {
+                timed_out = true;
+                let _ = child.kill();
+                break child.wait().ok();
+            }
+            Ok(None) => {}
+            Err(_) => break None,
+        }
+    };
+    // Lines still in flight after the exit; a grandchild holding a pipe must not stall us.
+    while let Ok(line) = rx.recv_timeout(Duration::from_millis(200)) {
+        on_line(&line);
+    }
+
+    CmdOut {
+        status: status.and_then(|s| s.code()),
+        stdout: String::new(),
+        stderr: String::new(),
+        timed_out,
     }
 }
 

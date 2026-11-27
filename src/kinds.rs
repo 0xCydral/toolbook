@@ -174,11 +174,11 @@ pub fn parse_bun_ls(stdout: &str) -> Vec<(String, String)> {
             Some(r) => r.trim(),
             None => continue,
         };
-        if let Some(at) = rest.rfind('@') {
-            if at > 0 {
-                let (name, ver) = rest.split_at(at);
-                out.push((name.to_string(), ver[1..].to_string()));
-            }
+        if let Some(at) = rest.rfind('@')
+            && at > 0
+        {
+            let (name, ver) = rest.split_at(at);
+            out.push((name.to_string(), ver[1..].to_string()));
         }
     }
     out
@@ -205,10 +205,10 @@ pub fn parse_cargo_list(stdout: &str) -> Vec<(String, String)> {
             continue;
         }
         let mut parts = line.trim_end_matches(':').split_whitespace();
-        if let (Some(name), Some(ver)) = (parts.next(), parts.next()) {
-            if let Some(v) = ver.strip_prefix('v') {
-                out.push((name.to_string(), v.to_string()));
-            }
+        if let (Some(name), Some(ver)) = (parts.next(), parts.next())
+            && let Some(v) = ver.strip_prefix('v')
+        {
+            out.push((name.to_string(), v.to_string()));
         }
     }
     out
