@@ -1,336 +1,286 @@
 #!/usr/bin/env python3
-"""Capture and render the offline toolbook status demo.
+"""Render docs/assets/demo.gif from the recorded real toolbook output.
 
-After building the release binary, rebuild the real transcript and GIF with:
-    python3 scripts/render_demo.py --capture
+The GIF visualises scripts/demo_transcript.json. Rendering runs no toolbook
+code and uses no network, browser, server, or model.
 
-Regenerate only the GIF from the recorded transcript with:
-    python3 scripts/render_demo.py
+    python3 scripts/render_demo.py          # rewrite docs/assets/demo.gif
+    python3 scripts/render_demo.py --check  # verify the GIF and README
 
-Requires Pillow and the DejaVu Sans Mono font for deterministic output.
+Requires Pillow. Fonts: Liberation Sans and Fira Mono, then DejaVu, then
+Pillow's built-in font, so the output is deterministic on one machine.
 """
 
 import argparse
 from functools import lru_cache
-import getpass
 from io import BytesIO
 import json
-import os
 from pathlib import Path
 import re
-import shutil
-import subprocess
-import tempfile
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageSequence
 
 ROOT = Path(__file__).resolve().parent.parent
 TRANSCRIPT = ROOT / "scripts" / "demo_transcript.json"
 GIF = ROOT / "docs" / "assets" / "demo.gif"
-BINARY = ROOT / "target" / "release" / "toolbook"
-BUILD_COMMAND = "CARGO_NET_OFFLINE=true nice -n 19 cargo build --release"
-CAPTURE_COMMAND = "python3 scripts/render_demo.py --capture"
-FINAL_HOLD_MS = 2500
-WIDTH, HEIGHT = 860, 460
-BAR, PAD, LINE_HEIGHT, FONT_SIZE = 38, 24, 27, 19
-BG, CHROME, TEXT, MUTED = (13, 17, 23), (22, 27, 34), (201, 209, 217), (139, 148, 158)
-PROMPT, BRIGHT = (63, 185, 80), (240, 246, 252)
-STATE_COLORS = {
-    "current": (63, 185, 80),
-    "outdated": (210, 153, 34),
-    "held": (88, 166, 255),
-    "unknown": MUTED,
+README = ROOT / "README.md"
+
+WIDTH, HEIGHT = 1040, 620
+MIN_MS, MAX_MS, MIN_FINAL_HOLD_MS, MAX_BYTES = 10_000, 12_000, 2_500, 3_000_000
+STEP_MS = 50
+
+# Depager Cobalt: white ground, saturated cobalt.
+WHITE, COBALT, INK = (255, 255, 255), (0, 71, 255), (10, 27, 77)
+SOFT_BLUE, MUTED, LINE = (206, 220, 255), (104, 114, 140), (226, 232, 250)
+AMBER_TINT = (255, 249, 232)
+CHIPS = {  # state: (background, text)
+    "current": ((219, 245, 228), (13, 120, 58)),
+    "outdated": ((255, 234, 190), (140, 80, 0)),
+    "unknown": ((231, 233, 240), (84, 92, 114)),
 }
 
-DEMO_MANIFEST = """[[tool]]
-name = "alpha"
-kind = "custom"
-repo = ""
-installed = "printf '1.4.0\\n'"
-latest = "printf '1.4.0\\n'"
+BAND_H, HEAD_Y, ROWS_Y, ROW_H = 112, 136, 192, 68
+COL_TOOL, COL_INSTALLED, COL_UPSTREAM, COL_STATE = 56, 420, 600, 800
+TOOLS_LEFT = ("name", "kind", "installed", "latest", "repo", "state")
 
-[[tool]]
-name = "beta"
-kind = "custom"
-repo = ""
-installed = "printf '1.2.0\\n'"
-latest = "printf '1.4.0\\n'"
+FONTS = {
+    "sans": ["/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"],
+    "bold": ["/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"],
+    "mono": ["/usr/share/fonts/opentype/fira/FiraMono-Medium.otf",
+             "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"],
+}
 
-[[tool]]
-name = "delta"
-kind = "custom"
-repo = ""
-installed = "printf 'release candidate\\n'"
-latest = "printf '2.0.0\\n'"
 
-[[tool]]
-name = "gamma"
-kind = "custom"
-repo = ""
-installed = "printf '0.8.0\\n'"
-latest = "printf '0.8.0\\n'"
-hold = "wait for compatibility check"
-"""
+@lru_cache(maxsize=None)
+def font(kind, size):
+    for path in FONTS[kind]:
+        if Path(path).exists():
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default(size)
 
-COMMANDS = [
-    (
-        "TOOLBOOK_MANIFEST=tools.toml ./toolbook status",
-        "Report the state of every tool in the temporary custom-command manifest.",
-    ),
-    (
-        "TOOLBOOK_MANIFEST=tools.toml ./toolbook status --outdated",
-        "Filter the same status table to outdated tools only.",
-    ),
-]
+
+def fail(message):
+    raise SystemExit(f"FAIL: {message}")
 
 
 def load_transcript():
-    return json.loads(TRANSCRIPT.read_text(encoding="utf-8"))
+    t = json.loads(TRANSCRIPT.read_text(encoding="utf-8"))
+    for key in ("schema_version", "captured_at", "command", "exit_code", "stdout", "stderr",
+                "network", "provenance", "rebuild_command", "outdated_capture"):
+        if key not in t:
+            fail(f"transcript lacks {key}")
+    for key in ("command", "exit_code", "stdout", "stderr"):
+        if key not in t["outdated_capture"]:
+            fail(f"transcript outdated_capture lacks {key}")
+    if t["exit_code"] != 0 or t["outdated_capture"]["exit_code"] != 0:
+        fail("transcript records a non-zero exit code")
+    return t
 
 
-def output_states(stdout):
-    return [line.split()[-1] for line in stdout.splitlines()[1:] if line.strip()]
+def parse_table(stdout):
+    lines = [ln for ln in stdout.splitlines() if ln.strip()]
+    header = re.split(r"\s{2,}", lines[0].strip())
+    if tuple(header) != TOOLS_LEFT:
+        fail(f"unexpected columns {header}")
+    rows = []
+    for line in lines[1:]:
+        cells = re.split(r"\s{2,}", line.strip())
+        if len(cells) != len(header):
+            fail(f"cannot split row {line!r}")
+        row = dict(zip(header, cells))
+        if row["state"] not in CHIPS:
+            fail(f"no chip colour for state {row['state']!r}")
+        rows.append(row)
+    return rows
 
 
-def sanitize(text, temp_dir):
-    for private, replacement in (
-        (str(temp_dir), "$DEMO_DIR"),
-        (str(ROOT), "<repo>"),
-        (str(Path.home()), "~"),
-        (getpass.getuser(), "<account>"),
-    ):
-        if private:
-            text = text.replace(private, replacement)
-    return text
+def ease(p):
+    p = max(0.0, min(1.0, p))
+    return p * p * (3 - 2 * p)
 
 
-def validate_transcript(data):
-    if data["manifest"] != DEMO_MANIFEST:
-        raise ValueError("transcript manifest does not match the safe offline fixture")
-    if [item["command"] for item in data["commands"]] != [item[0] for item in COMMANDS]:
-        raise ValueError("transcript commands do not match the demo workflow")
-    if [item["exit_code"] for item in data["commands"]] != [0, 0]:
-        raise ValueError("both status commands must exit successfully")
-    states = [output_states(item["stdout"]) for item in data["commands"]]
-    if set(states[0]) != {"current", "outdated", "held", "unknown"}:
-        raise ValueError("first output must show all four states")
-    if states[1] != ["outdated"] or "beta" not in data["commands"][1]["stdout"]:
-        raise ValueError("filtered output must contain only the outdated beta tool")
-    if data["final_hold_ms"] != FINAL_HOLD_MS:
-        raise ValueError("final result must hold for 2.5 seconds")
-    public = json.dumps(data, ensure_ascii=False)
-    if re.search(r"/home/|/Users/|[A-Za-z]:\\Users\\|ghp_|github_pat_", public):
-        raise ValueError("transcript contains a private path or token")
+def tracked(draw, xy, text, fnt, fill, spacing=1.6):
+    x, y = xy
+    for ch in text:
+        draw.text((x, y), ch, font=fnt, fill=fill)
+        x += draw.textlength(ch, font=fnt) + spacing
 
 
-def capture():
-    if not BINARY.is_file():
-        raise SystemExit(f"Build first: {BUILD_COMMAND}")
-    with tempfile.TemporaryDirectory(prefix="toolbook-demo-") as temp:
-        temp_dir = Path(temp)
-        shutil.copy2(BINARY, temp_dir / "toolbook")
-        (temp_dir / "tools.toml").write_text(DEMO_MANIFEST, encoding="utf-8")
-        env = dict(os.environ, TOOLBOOK_MANIFEST="tools.toml")
-        records = []
-        for command, action in COMMANDS:
-            result = subprocess.run(
-                ["./toolbook", *command.split()[2:]],
-                cwd=temp_dir,
-                env=env,
-                text=True,
-                capture_output=True,
-                timeout=30,
-                check=False,
-            )
-            records.append(
-                {
-                    "command": command,
-                    "action": action,
-                    "exit_code": result.returncode,
-                    "stdout": sanitize(result.stdout, temp_dir),
-                    "stderr": sanitize(result.stderr, temp_dir),
-                }
-            )
-    data = {
-        "title": "toolbook status with an offline custom-command manifest",
-        "action": (
-            "Copy the locally built release binary and a temporary four-tool manifest "
-            "into a temporary directory, then run status and status --outdated; every "
-            "installed and latest command is a local printf, with no package manager, "
-            "registry, Git remote, network request, or real user manifest."
-        ),
-        "build_command": BUILD_COMMAND,
-        "capture_command": CAPTURE_COMMAND,
-        "network_used": False,
-        "sanitization": (
-            "Temporary, repository, home, and account strings are replaced if present; "
-            "the controlled fixture output contains none of them."
-        ),
-        "manifest": DEMO_MANIFEST,
-        "commands": records,
-        "final_hold_ms": FINAL_HOLD_MS,
-    }
-    validate_transcript(data)
-    TRANSCRIPT.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    print(f"captured: {TRANSCRIPT.relative_to(ROOT)}")
-    return data
+def draw_row(base, row, y, alpha, tint):
+    layer = Image.new("RGBA", (WIDTH, ROW_H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    d.rectangle((40, 0, WIDTH - 40, ROW_H - 1),
+                fill=tuple(round(w + (a - w) * tint) for w, a in zip(WHITE, AMBER_TINT)) + (255,))
+    d.line((40, ROW_H - 1, WIDTH - 40, ROW_H - 1), fill=LINE + (255,), width=1)
+    d.text((COL_TOOL, 9), row["name"], font=font("bold", 25), fill=INK)
+    d.text((COL_TOOL, 40), row["repo"], font=font("sans", 15), fill=MUTED)
+    for x, key in ((COL_INSTALLED, "installed"), (COL_UPSTREAM, "latest")):
+        value = row[key]
+        d.text((x, 21), value, font=font("mono", 22), fill=INK if value != "-" else MUTED)
+    bg, fg = CHIPS[row["state"]]
+    d.rounded_rectangle((COL_STATE, 17, COL_STATE + 140, 51), radius=17, fill=bg)
+    d.ellipse((COL_STATE + 16, 30, COL_STATE + 24, 38), fill=fg)
+    d.text((COL_STATE + 34, 23), row["state"], font=font("bold", 17), fill=fg)
+    if alpha < 1:
+        layer.putalpha(layer.getchannel("A").point(lambda v: round(v * alpha)))
+    base.alpha_composite(layer, dest=(0, y))
 
 
-@lru_cache(maxsize=2)
-def font(bold=False):
-    return ImageFont.truetype("DejaVuSansMono-Bold.ttf" if bold else "DejaVuSansMono.ttf", FONT_SIZE)
+def compose(items, command, footer_left, cursor=False):
+    img = Image.new("RGBA", (WIDTH, HEIGHT), WHITE + (255,))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, WIDTH, BAND_H), fill=COBALT)
+    d.text((56, 20), "Version status", font=font("bold", 38), fill=WHITE)
+    prompt = "$ " + command
+    d.text((56, 70), prompt, font=font("mono", 19), fill=SOFT_BLUE)
+    if cursor:
+        x = 56 + d.textlength(prompt, font=font("mono", 19)) + 3
+        d.rectangle((x, 72, x + 10, 94), fill=WHITE)
+    for x, label in ((COL_TOOL, "TOOL"), (COL_INSTALLED, "INSTALLED"),
+                     (COL_UPSTREAM, "UPSTREAM"), (COL_STATE, "STATE")):
+        tracked(d, (x, HEAD_Y + 15), label, font("bold", 14), COBALT)
+    d.rectangle((40, HEAD_Y + 44, WIDTH - 40, HEAD_Y + 45), fill=COBALT)
+    for row, y, alpha, tint in items:
+        if alpha > 0:
+            draw_row(img, row, y, alpha, tint)
+    d.text((56, 566), footer_left, font=font("bold", 18), fill=INK)
+    return img
 
 
-def build_timeline(data):
-    frames = [([], 450, False)]
-    lines = []
-    for index, record in enumerate(data["commands"]):
-        command = "$ " + record["command"]
-        lines.append("")
-        for end in [*range(2, len(command), 2), len(command)]:
-            lines[-1] = command[:end]
-            frames.append((lines.copy(), 70, True))
-        frames.append((lines.copy(), 180, True))
-        for output in record["stdout"].splitlines():
-            lines.append(output)
-            frames.append((lines.copy(), 110, False))
-        if index + 1 < len(data["commands"]):
-            lines.append("")
-            frames.append((lines.copy(), 250, False))
-    frames[-1] = (frames[-1][0], data["final_hold_ms"], False)
+def build_frames(t):
+    rows = parse_table(t["stdout"])
+    kept_rows = parse_table(t["outdated_capture"]["stdout"])
+    by_name = {r["name"]: r for r in rows}
+    if kept_rows != [by_name.get(r["name"]) for r in kept_rows]:
+        fail("--outdated rows differ from the same rows in the full status capture")
+    if [r["name"] for r in kept_rows] != [r["name"] for r in rows if r["state"] == "outdated"]:
+        fail("--outdated rows are not exactly the outdated rows")
+
+    command = t["command"]
+    typed = t["outdated_capture"]["command"]
+    if not typed.startswith(command):
+        fail("the --outdated command does not extend the status command")
+    suffix = typed[len(command):]
+    kept = {r["name"] for r in kept_rows}
+    ys = [ROWS_Y + i * ROW_H for i in range(len(rows))]
+    full_footer = f"{len(rows)} tools  ·  exit {t['exit_code']}"
+    kept_footer = f"{len(kept_rows)} outdated  ·  exit {t['outdated_capture']['exit_code']}"
+
+    frames = []
+
+    def add(items, cmd, footer, ms, cursor=False):
+        img = compose(items, cmd, footer, cursor)
+        d = ImageDraw.Draw(img)
+        note = f"Recorded {t['captured_at']}  ·  live results can change"
+        w = d.textlength(note, font=font("sans", 17))
+        d.text((WIDTH - 56 - w, 568), note, font=font("sans", 17), fill=MUTED)
+        frames.append((img.convert("RGB"), ms))
+
+    add([], command, "", 700)
+    for i in range(len(rows)):
+        done = [(rows[j], ys[j], 1.0, 0.0) for j in range(i)]
+        last = i == len(rows) - 1
+        for k in range(1, 7):
+            p = ease(k / 6)
+            items = done + [(rows[i], ys[i] + round(14 * (1 - p)), p, 0.0)]
+            ms = (500 + (2200 if last else 0)) if k == 6 else STEP_MS
+            add(items, command, full_footer if last and k == 6 else "", ms)
+    full = [(r, ys[i], 1.0, 0.0) for i, r in enumerate(rows)]
+    for j in range(1, len(suffix) + 1):
+        add(full, command + suffix[:j], full_footer, 250 if j == len(suffix) else STEP_MS, cursor=True)
+    new_ys = {}
+    for r in kept_rows:
+        new_ys[r["name"]] = ROWS_Y + len(new_ys) * ROW_H
+    steps = 18
+    for k in range(1, steps + 1):
+        # Remove non-matching rows before moving the kept rows. This prevents
+        # npm from crossing the still-visible gh and git rows during the filter.
+        fade = ease(min(1.0, k / 6))
+        move = ease(max(0.0, (k - 6) / (steps - 6)))
+        items = []
+        for i, r in enumerate(rows):
+            if r["name"] in kept:
+                y = round(ys[i] + (new_ys[r["name"]] - ys[i]) * move)
+                items.append((r, y, 1.0, move))
+            else:
+                items.append((r, ys[i], 1 - fade, 0.0))
+        add(items, typed, kept_footer if k == steps else full_footer, 3000 if k == steps else STEP_MS)
     return frames
 
 
-def draw_line(draw, line, y, cursor=False):
-    face = font()
-    x = PAD
-    if line.startswith("$ "):
-        draw.text((x, y), "$ ", font=face, fill=PROMPT)
-        x += face.getlength("$ ")
-        draw.text((x, y), line[2:], font=font(bold=True), fill=BRIGHT)
-        x += font(bold=True).getlength(line[2:])
-    else:
-        state = line.split()[-1] if line.split() else ""
-        if state in STATE_COLORS:
-            prefix = line[: -len(state)]
-            draw.text((x, y), prefix, font=face, fill=MUTED if line.startswith("name ") else TEXT)
-            x += face.getlength(prefix)
-            draw.text((x, y), state, font=font(bold=True), fill=STATE_COLORS[state])
-            x += font(bold=True).getlength(state)
-        else:
-            draw.text((x, y), line, font=face, fill=MUTED if line.startswith("name ") else TEXT)
-            x += face.getlength(line)
-    if x > WIDTH - PAD:
-        raise ValueError(f"demo line is too wide: {line}")
-    if cursor:
-        draw.rectangle((x + 2, y + 2, x + 13, y + FONT_SIZE + 2), fill=TEXT)
+def render_bytes(t):
+    frames = build_frames(t)
+    paletted = [im.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+                for im, _ in frames]
+    buf = BytesIO()
+    paletted[0].save(buf, format="GIF", save_all=True, append_images=paletted[1:],
+                     duration=[ms for _, ms in frames], loop=0, optimize=False)
+    return buf.getvalue(), sum(ms for _, ms in frames)
 
 
-def render_frame(lines, cursor=False):
-    image = Image.new("RGB", (WIDTH, HEIGHT), BG)
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, WIDTH, BAR), fill=CHROME)
-    for index, color in enumerate(((255, 95, 86), (255, 189, 46), (39, 201, 63))):
-        x = 16 + index * 20
-        draw.ellipse((x, 13, x + 10, 23), fill=color)
-    draw.text((WIDTH / 2, BAR / 2), "toolbook status demo", font=font(), fill=MUTED, anchor="mm")
-    y = BAR + 18
-    for index, line in enumerate(lines):
-        draw_line(draw, line, y + index * LINE_HEIGHT, cursor and index + 1 == len(lines))
-    draw.text(
-        (PAD, HEIGHT - 25),
-        "offline fixture / real output / no network",
-        font=font(),
-        fill=MUTED,
-    )
-    return image
-
-
-def render_bytes(data):
-    timeline = build_timeline(data)
-    frames = [render_frame(lines, cursor) for lines, _, cursor in timeline]
-    palette = frames[-1].convert("P", palette=Image.ADAPTIVE, colors=64)
-    quantized = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
-    output = BytesIO()
-    quantized[0].save(
-        output,
-        format="GIF",
-        save_all=True,
-        append_images=quantized[1:],
-        duration=[duration for _, duration, _ in timeline],
-        loop=0,
-        optimize=True,
-        disposal=1,
-    )
-    return output.getvalue()
-
-
-def render(data):
-    payload = render_bytes(data)
-    GIF.parent.mkdir(parents=True, exist_ok=True)
-    GIF.write_bytes(payload)
-    print(f"rendered: {GIF.relative_to(ROOT)} ({len(payload) / 1024:.1f} KiB)")
+def check_readme(t):
+    text = README.read_text(encoding="utf-8")
+    if 'src="docs/assets/demo.gif"' not in text or 'href="docs/assets/demo.gif"' not in text:
+        fail("README does not link docs/assets/demo.gif")
+    if "<details>" not in text or "Text equivalent" not in text:
+        fail("README lacks the Text equivalent block")
+    for cap in (t, t["outdated_capture"]):
+        block = f"$ {cap['command']}\n{cap['stdout']}"
+        if block not in text:
+            fail(f"README text equivalent lacks the exact output of {cap['command']}")
+    if t["captured_at"] not in text or "live results can change" not in text.lower():
+        fail("README demo prose lacks the capture date or the live-results caveat")
 
 
 def check():
-    data = load_transcript()
-    validate_transcript(data)
-    if not GIF.is_file():
-        raise SystemExit(f"missing GIF: {GIF.relative_to(ROOT)}")
-    if GIF.read_bytes() != render_bytes(data):
-        raise SystemExit("GIF does not match the deterministic transcript rendering")
-    size = GIF.stat().st_size
-    if size >= 2 * 1024 * 1024:
-        raise SystemExit(f"GIF is too large: {size} bytes")
-    with Image.open(GIF) as image:
-        if image.format != "GIF" or not 800 <= image.width <= 1000:
-            raise SystemExit("GIF must be 800-1000 pixels wide")
-        durations = []
-        for index in range(image.n_frames):
-            image.seek(index)
-            image.load()
-            durations.append(image.info.get("duration", 0))
+    t = load_transcript()
+    first, planned_ms = render_bytes(t)
+    second, _ = render_bytes(t)
+    if first != second:
+        fail("two renders in one process differ")
+    data = GIF.read_bytes()
+    if data != first:
+        fail("docs/assets/demo.gif differs from a fresh render of the transcript")
+    if len(data) >= MAX_BYTES:
+        fail(f"GIF is {len(data)} bytes, over {MAX_BYTES}")
+    durations, shots = [], []
+    with Image.open(BytesIO(data)) as im:
+        if im.size != (WIDTH, HEIGHT):
+            fail(f"GIF is {im.size}, expected {(WIDTH, HEIGHT)}")
+        if im.info.get("loop") != 0:
+            fail("GIF does not loop")
+        for frame in ImageSequence.Iterator(im):
+            rgb = frame.convert("RGB")
+            if rgb.size != (WIDTH, HEIGHT):
+                fail("a frame has the wrong size")
+            durations.append(frame.info["duration"])
+            shots.append(rgb.tobytes())
     total = sum(durations)
-    if not 5000 <= total <= 15000:
-        raise SystemExit(f"GIF duration must be 5-15 seconds, got {total} ms")
-    if durations[-1] != FINAL_HOLD_MS:
-        raise SystemExit(f"final hold must be {FINAL_HOLD_MS} ms")
-    print(
-        f"OK: {image.width}x{image.height}, {image.n_frames} frames, {total} ms, "
-        f"{size / 1024:.1f} KiB, final hold {durations[-1]} ms"
-    )
-
-
-def selftest():
-    data = load_transcript()
-    validate_transcript(data)
-    assert output_states("name state\nbeta outdated\n") == ["outdated"]
-    assert sanitize(str(ROOT) + " " + str(Path.home()), Path("/demo")) == "<repo> ~"
-    timeline = build_timeline(data)
-    assert timeline[-1][1] == 2500
-    assert 5000 <= sum(duration for _, duration, _ in timeline) <= 15000
-    final_lines = timeline[-1][0]
-    for record in data["commands"]:
-        assert "$ " + record["command"] in final_lines
-        assert all(line in final_lines for line in record["stdout"].splitlines())
-    print("selftest: ok")
+    if not MIN_MS <= total <= MAX_MS or total != planned_ms:
+        fail(f"duration {total} ms, planned {planned_ms} ms, allowed {MIN_MS}-{MAX_MS}")
+    if durations[-1] < MIN_FINAL_HOLD_MS:
+        fail(f"final hold is {durations[-1]} ms")
+    if shots[0] == shots[-1]:
+        fail("first and last frame are identical")
+    check_readme(t)
+    print(f"{len(shots)} frames, {WIDTH}x{HEIGHT}, {total} ms, final hold {durations[-1]} ms, "
+          f"{len(data)} bytes, byte-identical rebuild")
+    print("RESULT pass")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--capture", action="store_true", help="rerun the safe workflow")
-    mode.add_argument("--check", action="store_true", help="validate and decode the GIF")
-    mode.add_argument("--selftest", action="store_true", help="run plain logic assertions")
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true", help="verify the GIF, then exit")
     args = parser.parse_args()
-    if args.capture:
-        render(capture())
-    elif args.check:
+    if args.check:
         check()
-    elif args.selftest:
-        selftest()
-    else:
-        render(load_transcript())
+        return
+    data, total = render_bytes(load_transcript())
+    GIF.parent.mkdir(parents=True, exist_ok=True)
+    GIF.write_bytes(data)
+    print(f"wrote {GIF.relative_to(ROOT)}: {len(data)} bytes, {total} ms")
 
 
 if __name__ == "__main__":

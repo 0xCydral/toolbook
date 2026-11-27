@@ -1,26 +1,20 @@
 {
-  "title": "toolbook status with an offline custom-command manifest",
-  "action": "Copy the locally built release binary and a temporary four-tool manifest into a temporary directory, then run status and status --outdated; every installed and latest command is a local printf, with no package manager, registry, Git remote, network request, or real user manifest.",
-  "build_command": "CARGO_NET_OFFLINE=true nice -n 19 cargo build --release",
-  "capture_command": "python3 scripts/render_demo.py --capture",
-  "network_used": false,
-  "sanitization": "Temporary, repository, home, and account strings are replaced if present; the controlled fixture output contains none of them.",
-  "manifest": "[[tool]]\nname = \"alpha\"\nkind = \"custom\"\nrepo = \"\"\ninstalled = \"printf '1.4.0\\n'\"\nlatest = \"printf '1.4.0\\n'\"\n\n[[tool]]\nname = \"beta\"\nkind = \"custom\"\nrepo = \"\"\ninstalled = \"printf '1.2.0\\n'\"\nlatest = \"printf '1.4.0\\n'\"\n\n[[tool]]\nname = \"delta\"\nkind = \"custom\"\nrepo = \"\"\ninstalled = \"printf 'release candidate\\n'\"\nlatest = \"printf '2.0.0\\n'\"\n\n[[tool]]\nname = \"gamma\"\nkind = \"custom\"\nrepo = \"\"\ninstalled = \"printf '0.8.0\\n'\"\nlatest = \"printf '0.8.0\\n'\"\nhold = \"wait for compatibility check\"\n",
-  "commands": [
-    {
-      "command": "TOOLBOOK_MANIFEST=tools.toml ./toolbook status",
-      "action": "Report the state of every tool in the temporary custom-command manifest.",
-      "exit_code": 0,
-      "stdout": "name   kind    installed  latest  repo  state\nalpha  custom  1.4.0      1.4.0   -     current\nbeta   custom  1.2.0      1.4.0   -     outdated\ndelta  custom  -          2.0.0   -     unknown\ngamma  custom  0.8.0      0.8.0   -     held\n",
-      "stderr": ""
-    },
-    {
-      "command": "TOOLBOOK_MANIFEST=tools.toml ./toolbook status --outdated",
-      "action": "Filter the same status table to outdated tools only.",
-      "exit_code": 0,
-      "stdout": "name  kind    installed  latest  repo  state\nbeta  custom  1.2.0      1.4.0   -     outdated\n",
-      "stderr": ""
-    }
-  ],
-  "final_hold_ms": 2500
+  "schema_version": 1,
+  "captured_at": "2026-11-25",
+  "command": "target/release/toolbook status",
+  "exit_code": 0,
+  "stdout": "name   kind            installed  latest   repo             state\ncargo  cargo           -          0.101.0  rust-lang/cargo  unknown\ngh     github-release  2.105.0    2.105.0  cli/cli          current\ngit    git             -          -        git/git          unknown\nnpm    npm             11.19.1    12.2.3   npm/cli          outdated\nuv     github-release  0.13.9     0.13.10  astral-sh/uv     outdated\n",
+  "stderr": "",
+  "outdated_capture": {
+    "command": "target/release/toolbook status --outdated",
+    "exit_code": 0,
+    "stdout": "name  kind            installed  latest   repo          state\nnpm   npm             11.19.1    12.2.3   npm/cli       outdated\nuv    github-release  0.13.9     0.13.10  astral-sh/uv  outdated\n",
+    "stderr": ""
+  },
+  "network": {
+    "capture": "toolbook looked up upstream versions itself while the output was recorded on 2026-11-25",
+    "render": "none: scripts/render_demo.py reads this file and runs no toolbook code"
+  },
+  "provenance": "Stdout recorded verbatim from the release binary on the maintainer's machine. Nothing here is simulated, edited, or reordered. The GIF draws these rows; board column 'tool' is the 'name' column and 'upstream' is the 'latest' column of the real output. Live results can change.",
+  "rebuild_command": "python3 scripts/render_demo.py"
 }

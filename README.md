@@ -3,25 +3,27 @@
 Track installed command-line tools and compare their versions with upstream releases.
 
 <p align="center">
-  <a href="docs/assets/demo.gif"><img src="docs/assets/demo.gif" alt="Animated toolbook status run showing current, outdated, held, and unknown tools, then filtering to the outdated tool" width="860"></a>
+  <a href="docs/assets/demo.gif"><img src="docs/assets/demo.gif" alt="Animated recording of real toolbook status output captured on 2026-11-25: a board of cargo, gh, git, npm and uv with their installed and upstream versions, then a filter to the two outdated rows, npm and uv" width="860"></a>
 </p>
 
-On a temporary offline manifest, `TOOLBOOK_MANIFEST=tools.toml ./toolbook status` reports one `current`, one `outdated`, one `held`, and one `unknown` tool, then `TOOLBOOK_MANIFEST=tools.toml ./toolbook status --outdated` shows only the `outdated` tool.
+The animation replays real output recorded on 2026-11-25 from `target/release/toolbook status` and `target/release/toolbook status --outdated`. Live results can change. The GIF is rendered from the recorded transcript in `scripts/demo_transcript.json` with `python3 scripts/render_demo.py`; it runs no toolbook code.
 
 <details>
   <summary>Text equivalent</summary>
 
 ```text
-$ TOOLBOOK_MANIFEST=tools.toml ./toolbook status
-name   kind    installed  latest  repo  state
-alpha  custom  1.4.0      1.4.0   -     current
-beta   custom  1.2.0      1.4.0   -     outdated
-delta  custom  -          2.0.0   -     unknown
-gamma  custom  0.8.0      0.8.0   -     held
+$ target/release/toolbook status
+name   kind            installed  latest   repo             state
+cargo  cargo           -          0.101.0  rust-lang/cargo  unknown
+gh     github-release  2.105.0    2.105.0  cli/cli          current
+git    git             -          -        git/git          unknown
+npm    npm             11.19.1    12.2.3   npm/cli          outdated
+uv     github-release  0.13.9     0.13.10  astral-sh/uv     outdated
 
-$ TOOLBOOK_MANIFEST=tools.toml ./toolbook status --outdated
-name  kind    installed  latest  repo  state
-beta  custom  1.2.0      1.4.0   -     outdated
+$ target/release/toolbook status --outdated
+name  kind            installed  latest   repo          state
+npm   npm             11.19.1    12.2.3   npm/cli       outdated
+uv    github-release  0.13.9     0.13.10  astral-sh/uv  outdated
 ```
 
 </details>
