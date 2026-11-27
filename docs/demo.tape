@@ -1,7 +1,7 @@
 # Recorded live against real tools; nothing here is scripted output.
 #
 #   cargo build --release
-#   mkdir -p /tmp/toolbook-demo   # then save the manifest below as /tmp/toolbook-demo/tools.toml
+#   mkdir -p /tmp/toolbook-demo && cp docs/demo-tools.toml /tmp/toolbook-demo/tools.toml
 #   vhs docs/demo.tape            (run from the repository root)
 #
 # The manifest tracks cargo, gh, jq, npm, rg and uv, each with its own `installed`

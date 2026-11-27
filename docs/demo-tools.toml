@@ -1,0 +1,52 @@
+# Demo manifest for docs/demo.tape: six real tools, one held.
+
+[[tool]]
+name = "cargo"
+kind = "github-release"
+repo = "rust-lang/rust"
+installed = "cargo --version | cut -d' ' -f2"
+latest = "gh api repos/rust-lang/rust/releases/latest --jq .tag_name"
+update = "rustup update stable"
+check = "cargo --version >/dev/null"
+
+[[tool]]
+name = "gh"
+kind = "github-release"
+repo = "cli/cli"
+installed = "gh --version | head -1 | cut -d' ' -f3"
+update = "gh upgrade"
+check = "gh --version >/dev/null"
+
+[[tool]]
+name = "jq"
+kind = "github-release"
+repo = "jqlang/jq"
+installed = "jq --version | cut -d- -f2"
+latest = "gh api repos/jqlang/jq/releases/latest --jq .tag_name | sed 's/^jq-//'"
+update = "brew upgrade jq"
+check = "jq --version >/dev/null"
+
+[[tool]]
+name = "npm"
+kind = "npm"
+package = "npm"
+repo = "npm/cli"
+check = "npm --version >/dev/null"
+
+[[tool]]
+name = "rg"
+kind = "github-release"
+repo = "BurntSushi/ripgrep"
+installed = "rg --version | head -1 | cut -d' ' -f2"
+update = "cargo install ripgrep"
+check = "rg --version >/dev/null"
+notes = "Built from source, so the update takes a few minutes."
+
+[[tool]]
+name = "uv"
+kind = "github-release"
+repo = "astral-sh/uv"
+installed = "uv --version | cut -d' ' -f2"
+update = "uv self update"
+check = "uv --version >/dev/null"
+hold = "pinned until the lockfile migration lands"

@@ -1,5 +1,6 @@
 # Example manifest. Copy this file and edit it for your machine.
 # Fields: name, kind, package, repo, path, installed, latest, update, check, hold, notes.
+# repo is required; use repo = "" when the tool has no repository.
 # Commands in this file are trusted and run through sh -c.
 # installed, latest, update and check override the defaults for the selected kind.
 # hold prevents update and shows the reason in status.
