@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 548" width="960" height="548" role="img" aria-labelledby="how-it-works-title how-it-works-desc">
+<title id="how-it-works-title">How toolbook compares installed tools with upstream releases</title>
+<desc id="how-it-works-desc">The manifest lists the tools. Every tool gets its own thread, so all tools resolve at once. Inside a thread, the installed-version command runs first and the upstream lookup second. The two versions are cleaned and compared, and each tool becomes current, outdated, held or unknown. The result is shown as a status table, as JSON, or in the interactive view. The update path runs separately: a held tool refuses, otherwise the manifest update command runs, then its optional check, and the result is appended to updates.jsonl.</desc>
+<defs>
+<marker id="how-it-works-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#91949e"/></marker>
+</defs>
+
+<!-- panel: its own background, so the diagram reads on GitHub dark and light -->
+<rect x="0.5" y="0.5" width="959" height="547" rx="12" fill="#0b0e1a" stroke="#eef0f6" stroke-opacity="0.22"/>
+
+<!-- eyebrows -->
+<g font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="10" fill="#91949e" letter-spacing="1.5">
+<text x="32" y="40">CHECK</text>
+<text x="32" y="236">SHOW</text>
+<text x="32" y="392">UPDATE</text>
+</g>
+
+<!-- divider between the read path and the update path -->
+<path d="M32 364 H928" fill="none" stroke="#eef0f6" stroke-opacity="0.14"/>
+
+<!-- connectors first, so boxes sit on top -->
+<g fill="none" stroke="#91949e" stroke-width="1.5">
+<path d="M202 125 H242" marker-end="url(#how-it-works-arrow)"/>
+<path d="M572 125 H612" marker-end="url(#how-it-works-arrow)"/>
+<path d="M792 194 V252" marker-end="url(#how-it-works-arrow)"/>
+<path d="M740 194 V220 a8 8 0 0 1 -8 8 H488 a8 8 0 0 0 -8 8 V252" marker-end="url(#how-it-works-arrow)"/>
+<path d="M688 194 V204 a8 8 0 0 1 -8 8 H176 a8 8 0 0 0 -8 8 V252" marker-end="url(#how-it-works-arrow)"/>
+<path d="M232 450 H264" marker-end="url(#how-it-works-arrow)"/>
+<path d="M464 450 H496" marker-end="url(#how-it-works-arrow)"/>
+<path d="M696 450 H728" marker-end="url(#how-it-works-arrow)"/>
+</g>
+
+<!-- 1. manifest -->
+<rect x="32" y="56" width="170" height="138" rx="6" fill="#0b0e1a"/>
+<rect x="32" y="56" width="170" height="138" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="117" y="116" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Manifest</text>
+<text x="117" y="138" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">tools.toml</text>
+<text x="117" y="156" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">one [[tool]] each</text>
+
+<!-- 2. one thread per tool, two lookups in parallel -->
+<rect x="242" y="56" width="330" height="138" rx="8" fill="none" stroke="#eef0f6" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+<text x="258" y="74" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="10" letter-spacing="1.5" fill="#91949e">ONE THREAD PER TOOL, ALL AT ONCE</text>
+
+<path d="M407 124 V144" fill="none" stroke="#91949e" stroke-width="1.5" marker-end="url(#how-it-works-arrow)"/>
+
+<rect x="258" y="84" width="298" height="40" rx="6" fill="#0b0e1a"/>
+<rect x="258" y="84" width="298" height="40" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="272" y="101" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#eef0f6">Installed version</text>
+<text x="272" y="116" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">your command, or the kind's default</text>
+
+<rect x="258" y="146" width="298" height="40" rx="6" fill="#0b0e1a"/>
+<rect x="258" y="146" width="298" height="40" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="272" y="163" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#eef0f6">Upstream lookup</text>
+<text x="272" y="178" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">npm view, PyPI, crates.io, gh api, git</text>
+
+<!-- 3. compare: the one focal node -->
+<rect x="612" y="56" width="316" height="138" rx="6" fill="#0b0e1a"/>
+<rect x="612" y="56" width="316" height="138" rx="6" fill="#4b69ea" fill-opacity="0.14" stroke="#4b69ea"/>
+<text x="770" y="88" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Compare</text>
+<text x="770" y="110" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">each reply is trimmed and validated first</text>
+<text x="770" y="136" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#eef0f6">current · outdated · held · unknown</text>
+<text x="770" y="158" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">a bad or missing version is unknown</text>
+<text x="770" y="176" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">any unequal pair is outdated</text>
+
+<!-- 4. outputs -->
+<rect x="32" y="252" width="272" height="84" rx="6" fill="#0b0e1a"/>
+<rect x="32" y="252" width="272" height="84" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="168" y="282" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Status table</text>
+<text x="168" y="302" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">toolbook status</text>
+<text x="168" y="320" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">coloured on a terminal, plain when piped</text>
+
+<rect x="344" y="252" width="272" height="84" rx="6" fill="#0b0e1a"/>
+<rect x="344" y="252" width="272" height="84" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="480" y="282" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">JSON</text>
+<text x="480" y="302" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">toolbook status --json</text>
+<text x="480" y="320" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">one object per tool, with the reason</text>
+
+<rect x="656" y="252" width="272" height="84" rx="6" fill="#0b0e1a"/>
+<rect x="656" y="252" width="272" height="84" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="792" y="282" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Interactive view</text>
+<text x="792" y="302" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">toolbook tui</text>
+<text x="792" y="320" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">rows fill in as each lookup finishes</text>
+
+<!-- 5. update path -->
+<rect x="32" y="408" width="200" height="84" rx="6" fill="#0b0e1a"/>
+<rect x="32" y="408" width="200" height="84" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="132" y="438" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Hold check</text>
+<text x="132" y="458" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">hold = "reason"</text>
+<text x="132" y="476" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">a held tool refuses, exit 3</text>
+
+<rect x="264" y="408" width="200" height="84" rx="6" fill="#0b0e1a"/>
+<rect x="264" y="408" width="200" height="84" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="364" y="438" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Update command</text>
+<text x="364" y="458" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">update, or the default</text>
+<text x="364" y="476" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">run through sh -c</text>
+
+<rect x="496" y="408" width="200" height="84" rx="6" fill="#0b0e1a"/>
+<rect x="496" y="408" width="200" height="84" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="596" y="438" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Check command</text>
+<text x="596" y="458" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">check, optional</text>
+<text x="596" y="476" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">exit 0 is a pass</text>
+
+<rect x="728" y="408" width="200" height="84" rx="6" fill="#0b0e1a"/>
+<rect x="728" y="408" width="200" height="84" rx="6" fill="#eef0f6" fill-opacity="0.04" stroke="#eef0f6" stroke-opacity="0.35"/>
+<text x="828" y="438" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#eef0f6">Record</text>
+<text x="828" y="458" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">updates.jsonl</text>
+<text x="828" y="476" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#91949e">before, after, check result</text>
+
+<text x="32" y="522" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11" fill="#91949e">toolbook update NAME --dry-run prints the update command and runs nothing.</text>
+</svg>

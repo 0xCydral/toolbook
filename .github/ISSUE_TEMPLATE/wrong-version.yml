@@ -1,0 +1,83 @@
+name: Wrong version
+description: toolbook shows a version or a state that disagrees with the tool itself.
+title: "Wrong version: "
+labels: ["wrong-version"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form when a tool shows `outdated` while it is current, `current` while it is behind, or a version that is not the one you installed. toolbook compares two cleaned strings and calls any difference `outdated`, so a version printed in two shapes (`jq-1.7.1` against `1.7.1`) is expected to show up this way. Run the tool's own version command first, and compare it with the `latest` command. Remove anything private from the manifest before you paste it.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of the tool
+      options:
+        - npm
+        - bun
+        - uv
+        - cargo
+        - github-release
+        - git
+        - custom
+    validations:
+      required: true
+  - type: textarea
+    id: entry
+    attributes:
+      label: Manifest entry
+      description: The full `[[tool]]` entry, including any `installed`, `latest` and `hold` fields.
+      render: toml
+      placeholder: |
+        [[tool]]
+        name = "jq"
+        kind = "custom"
+        repo = "jqlang/jq"
+        installed = "jq --version | cut -d- -f2"
+    validations:
+      required: true
+  - type: textarea
+    id: tool-output
+    attributes:
+      label: The tool's own version output
+      description: The command that reports the installed version, run in your shell, with its output. For a registry or release lookup, the `latest` command and its output.
+      render: text
+      placeholder: |
+        $ jq --version
+        jq-1.7.1
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: toolbook's status line
+      description: The row that `toolbook status` printed for this tool, or its object from `toolbook status --json`, which includes the `reason` field.
+      render: text
+      placeholder: |
+        name  kind    installed  latest  repo        state
+        jq    custom  1.7.1      1.7.1   jqlang/jq   current
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: The state or version you expected, and why.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and commit
+      description: "Your OS, and `git rev-parse --short HEAD` in your checkout."
+      placeholder: Ubuntu 24.04, a3febc5
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I ran the `installed` and `latest` commands in my shell and pasted what they print.
+          required: true
+        - label: I read the "outdated but I am on the latest version" entry in the troubleshooting section of the README.
+          required: false
