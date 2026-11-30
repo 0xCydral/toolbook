@@ -13,12 +13,9 @@
 <img src="https://img.shields.io/badge/Rust-1.88%2B-DEA584?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 1.88 or newer">
 <img src="https://img.shields.io/badge/Platform-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Platform: Linux, the one CI runs on">
 <a href="https://github.com/0xCydral/toolbook/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/0xCydral/toolbook/ci.yml?style=for-the-badge&label=CI" alt="CI status"></a>
-<img src="https://img.shields.io/badge/Status-alpha-orange?style=for-the-badge" alt="Status: alpha">
+<img src="https://img.shields.io/badge/version-1.0.0-blue?style=for-the-badge" alt="Version 1.0.0">
 
 </div>
-
-> [!WARNING]
-> toolbook is alpha. The manifest format and the command output may change. Windows is not supported.
 
 **Users:** [What this is](#what-this-is) · [Status](#status) · [How it works](#how-it-works) · [What you need](#what-you-need) · [Install](#install) · [Run it](#run-it) · [Manifest](#manifest) · [Interactive mode](#interactive-mode) · [Configuration](#configuration) · [Security](#security) · [Troubleshooting and FAQ](#troubleshooting-and-faq) · [Contributing](#contributing) · [Legal](#legal)
 
@@ -44,7 +41,7 @@ The recording runs `toolbook status`, then `toolbook tui`, against a manifest of
 
 ## Status
 
-Alpha. Every command runs end to end and has tests. The tests use fixtures and temporary manifests, so they do not contact a registry.
+Version 1.0.0. Every command runs end to end and has tests. The tests use fixtures and temporary manifests, so they do not contact a registry. Windows is not supported.
 
 | Area | State |
 |---|---|
@@ -491,7 +488,7 @@ The tape reads its manifest from `/tmp/toolbook-demo/tools.toml`. That manifest 
 
 ### Known limits
 
-- This is alpha software. Manifest fields and output may change.
+- Treat a change to the manifest fields or the command output as a breaking change for whatever parses it, and pin the version if that matters.
 - Any unequal valid version is reported as `outdated`. toolbook does not implement semantic-version ordering.
 - Git tools compare commit hashes, not release versions.
 - `github-release` tools need an explicit `installed` command and usually an explicit `update` command.
